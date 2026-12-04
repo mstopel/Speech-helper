@@ -133,6 +133,7 @@ select{font:16px Inter;min-height:44px;border-radius:10px;border:1px solid var(-
     <button id="go">Start</button>
     <button id="reset" class="ghost">New session</button>
     <button id="demo" class="ghost">Demo</button>
+    <label class="chk" for="eng" style="gap:8px">Mode <select id="eng" style="background:rgba(255,255,255,.95);color:#12152a;border:0"><option value="words">Words + live transcript</option><option value="quiet">Quiet: no beeps, works offline</option></select></label>
     <label class="chk"><input type="checkbox" id="recA"> Record audio</label>
     <button id="inst" hidden>Install app</button>
   </div>
@@ -154,6 +155,7 @@ select{font:16px Inter;min-height:44px;border-radius:10px;border:1px solid var(-
           <div class="stat"><b id="slowS">–</b><span>Slowest 15 s</span></div>
         </div>
         <div class="ctl tgt"><label for="lo">Target</label><input id="lo" type="number" inputmode="numeric" min="60" max="240"><span>to</span><input id="hi" type="number" inputmode="numeric" min="60" max="240"><span>WPM</span></div>
+        <div class="ctl tgt" id="spwW" hidden><label for="spw">Quiet mode calibration</label><input id="spw" type="number" inputmode="decimal" min="1" max="2" step="0.05"><span>syllables per word</span></div>
       </div>
     </div>
   </div>
@@ -286,7 +288,7 @@ let dbp=null;
 function db(){return dbp||(dbp=new Promise((res,rej)=>{const r=indexedDB.open('pace',1);r.onupgradeneeded=()=>r.result.createObjectStore('sessions',{keyPath:'id'});r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}))}
 function tx(m,fn){return db().then(d=>new Promise((res,rej)=>{const t=d.transaction('sessions',m),q=fn(t.objectStore('sessions'));t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error)}))}
 function saveSession(){if(!sid||!total)return Promise.resolve();
-  const rec={id:sid,dur:activeMs,words:total,avg:activeMs>4000?Math.round(total/activeMs*60000):null,inz:activeMs>4000?Math.round(inZoneMs/activeMs*100):null,lo,hi,segs:segs.map(s=>({ms:s.ms,text:s.text})),hist:hist.slice(),takes:takes.map(t=>({blob:t.blob,ext:t.ext,at:t.at})),script:script?script.title:null};
+  const rec={id:sid,dur:activeMs,words:Math.round(total),avg:activeMs>4000?Math.round(total/activeMs*60000):null,inz:activeMs>4000?Math.round(inZoneMs/activeMs*100):null,lo,hi,segs:segs.map(s=>({ms:s.ms,text:s.text})),hist:hist.slice(),takes:takes.map(t=>({blob:t.blob,ext:t.ext,at:t.at})),script:script?script.title:null};
   return tx('readwrite',s=>s.put(rec)).then(renderHistory).catch(()=>{})}
 
 /* ---------- dial ---------- */
@@ -311,7 +313,7 @@ function paint(){
   const quiet=running&&events.length&&performance.now()-events[events.length-1].t>3500;
   $('vd').textContent=!running&&!listenStart?'Ready':v==null?'Listening…':quiet?'Pause':z==='slow'?'Speed up a little':z==='fast'?'Slow down':'Good pace';
   setNeedle(v);
-  $('avg').textContent=activeMs>4000?Math.round(total/activeMs*60000):'–';$('time').textContent=mmss(activeMs);$('words').textContent=total;
+  $('avg').textContent=activeMs>4000?Math.round(total/activeMs*60000):'–';$('time').textContent=mmss(activeMs);$('words').textContent=Math.round(total);
   $('inz').textContent=activeMs>4000?Math.round(inZoneMs/activeMs*100)+'%':'–';
   const hs=hist.filter(h=>h.s>=15);$('fastS').textContent=hs.length?Math.max(...hs.map(h=>h.v)):'–';$('slowS').textContent=hs.length?Math.min(...hs.map(h=>h.v)):'–';
   renderTx();prompterTick(v);
@@ -322,7 +324,7 @@ function renderTx(){
   const t=$('tx');t.textContent='';
   for(const g of segs){const d=document.createElement('div'),s=document.createElement('span');s.className='ts';s.textContent=mmss(g.ms);d.append(s,g.text.trim());t.appendChild(d)}
   if(partial){const i=document.createElement('i');i.textContent=partial;t.appendChild(i)}
-  if(!segs.length&&!partial)t.innerHTML='<i>The transcript appears here, so you can check it’s catching your words.</i>';
+  if(!segs.length&&!partial)t.innerHTML=engine==='quiet'?'<i>Quiet mode doesn’t make a transcript. Tick “Record audio” to keep the recording; you can transcribe it later and use Analyse.</i>':'<i>The transcript appears here, so you can check it’s catching your words.</i>';
   t.scrollTop=t.scrollHeight;
 }
 function tick(){
@@ -370,28 +372,62 @@ $('copy').addEventListener('click',()=>{if(!segs.length){msg('Nothing to copy ye
 $('save').addEventListener('click',()=>{if(!segs.length){msg('Nothing to save yet.');return}saveBlob(new Blob([report()],{type:'text/plain'}),`pace-${stamp()}.txt`);msg('Saved to your downloads.')});
 
 /* ---------- speech + audio ---------- */
-let rec=null,want=false,stream=null,mr=null,chunks=[];
+let rec=null,want=false,stream=null,mr=null,chunks=[],sessDone=0,engine=ls('pace-eng')||'words',spw=ls('pace-spw')||1.4,ac=null;
 $('recA').checked=ls('pace-rec')??!ANDROID;$('recA').addEventListener('change',()=>ls('pace-rec',$('recA').checked));
+$('eng').value=engine;$('spw').value=spw;
+function setEngine(){engine=$('eng').value;ls('pace-eng',engine);$('spwW').hidden=engine!=='quiet';if(engine==='quiet')setFollow('auto');shown=-1;
+  msg(engine==='quiet'?'Quiet mode: measures pace from the sound of your voice on this device. No beeps, no internet, no transcript. Words mode is more exact when every word is caught.':'Words mode: live transcript via your browser’s speech service.')}
+$('eng').addEventListener('change',()=>{if(running)stopAll();setEngine()});$('spwW').hidden=engine!=='quiet';
+$('spw').addEventListener('change',()=>{const v=+$('spw').value;if(v>=1&&v<=2){spw=v;ls('pace-spw',v)}});
 function onPartial(text){partial=text;const n=count(text);if(n>partialMax){add(n-partialMax);partialMax=n}follow(text,false)}
 function onFinal(text){const n=count(text);if(n>partialMax)add(n-partialMax);partialMax=0;partial='';if(!text.trim())return;follow(text,true);
   const l=segs[segs.length-1];if(l&&activeMs-l.ms<8000&&count(l.text)<40)l.text+=text;else segs.push({ms:activeMs,text})}
+const normT=t=>t.toLowerCase().replace(/[^\p{L}\p{N} ]/gu,'').replace(/\s+/g,' ').trim();
+function collapse(arr){const out=[];for(const t of arr){if(!t)continue;const n=normT(t),p=out.length?normT(out[out.length-1]):null;
+  if(p!=null&&n.startsWith(p))out[out.length-1]=t;else if(p!=null&&p.startsWith(n))continue;else out.push(t)}return out}
 function makeRec(){
-  rec=new SR();rec.lang=navigator.language||'en-US';rec.interimResults=true;rec.continuous=!ANDROID;
-  rec.onresult=e=>{let interim='';for(let i=e.resultIndex;i<e.results.length;i++){const x=e.results[i];if(x.isFinal)onFinal(' '+x[0].transcript.trim());else interim+=' '+x[0].transcript}onPartial(interim.trim())};
+  rec=new SR();rec.lang=navigator.language||'en-US';rec.interimResults=true;rec.continuous=true;
+  rec.onstart=()=>{sessDone=0};
+  rec.onresult=e=>{const fin=[],inter=[];for(let i=0;i<e.results.length;i++){const x=e.results[i];(x.isFinal?fin:inter).push(x[0].transcript.trim())}
+    const fw=collapse(fin).join(' ').split(/\s+/).filter(Boolean);
+    if(fw.length>sessDone){onFinal(' '+fw.slice(sessDone).join(' '));sessDone=fw.length}
+    onPartial(collapse(inter).join(' '))};
   rec.onerror=e=>{const c=e.error;
     if(c==='not-allowed'||c==='service-not-allowed'){want=false;msg('Microphone blocked. Allow it in your browser’s site settings (the icon left of the address), then press Start.')}
-    else if(c==='audio-capture'){want=false;msg(ANDROID&&mr?'Your phone can’t share the mic between recording and live tracking. Untick “Record audio” and Start again.':'No microphone found, or another app is using it.')}
-    else if(c==='network')msg('The speech service can’t be reached. Check your internet connection.')};
-  rec.onend=()=>{if(partial)onFinal(' '+partial);partial='';partialMax=0;if(want){try{rec.start()}catch(x){setTimeout(()=>{if(want)try{rec.start()}catch(y){}},400)}}else if(running)stopAll('Stopped.')};
+    else if(c==='audio-capture'){want=false;msg(ANDROID&&mr?'Your phone can’t share the mic between recording and Words mode. Use Quiet mode to record, or untick “Record audio”.':'No microphone found, or another app is using it.')}
+    else if(c==='network')msg('The speech service can’t be reached. Check your internet connection, or switch to Quiet mode.')};
+  rec.onend=()=>{if(partial)onFinal(' '+partial);partial='';partialMax=0;sessDone=0;if(want){try{rec.start()}catch(x){setTimeout(()=>{if(want)try{rec.start()}catch(y){}},300)}}else if(running)stopAll('Stopped.')};
 }
-async function startAudio(){
-  try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});chunks=[];mr=new MediaRecorder(stream);const t0=activeMs,m=mr;
-    m.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
-    m.onstop=()=>{const type=m.mimeType||'audio/webm',b=new Blob(chunks,{type});takes.push({url:URL.createObjectURL(b),blob:b,ext:/mp4|aac/.test(type)?'m4a':/ogg/.test(type)?'ogg':'webm',at:t0});if(mr===m)mr=null;showTakes();saveSession()};
-    m.start(1000);return true}
-  catch(e){msg(e&&e.name==='NotAllowedError'?'Microphone blocked. Allow it in your browser’s site settings, then press Start.':'Couldn’t start the audio recording.');return false}
+async function getStream(){if(!stream)stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});return stream}
+function startRecorder(st){chunks=[];mr=new MediaRecorder(st);const t0=activeMs,m=mr;
+  m.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+  m.onstop=()=>{const type=m.mimeType||'audio/webm',b=new Blob(chunks,{type});takes.push({url:URL.createObjectURL(b),blob:b,ext:/mp4|aac/.test(type)?'m4a':/ogg/.test(type)?'ogg':'webm',at:t0});if(mr===m)mr=null;showTakes();saveSession()};
+  m.start(1000)}
+/* quiet mode: syllable nuclei from the loudness envelope (after de Jong & Wempe 2009) */
+const WORKLET=`class E extends AudioWorkletProcessor{constructor(){super();this.a=0;this.n=0;this.N=Math.round(sampleRate/100)}process(i){const c=i[0]&&i[0][0];if(c){for(let k=0;k<c.length;k++){this.a+=c[k]*c[k];if(++this.n>=this.N){this.port.postMessage(this.a/this.n);this.a=0;this.n=0}}}return true}}registerProcessor('env',E)`;
+let Q=null;
+async function startQuiet(st){
+  ac=new AudioContext();await ac.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET],{type:'application/javascript'})));
+  const src=ac.createMediaStreamSource(st),hp=ac.createBiquadFilter(),lp=ac.createBiquadFilter(),node=new AudioWorkletNode(ac,'env'),mute=ac.createGain();
+  hp.type='highpass';hp.frequency.value=300;lp.type='lowpass';lp.frequency.value=2500;mute.gain.value=0;
+  src.connect(hp).connect(lp).connect(node).connect(mute).connect(ac.destination);
+  Q={raw:[],ring:[],x1:-120,x2:-120,t:0,thr:-50,lastT:-99,lastV:null,minSince:0,pendT:null,pendV:null};
+  node.port.onmessage=e=>quietFrame(10*Math.log10(e.data+1e-10));
 }
-function stopAudio(){try{if(mr&&mr.state!=='inactive')mr.stop()}catch(e){}if(stream)stream.getTracks().forEach(t=>t.stop());stream=null}
+function quietFrame(db){
+  const q=Q;if(!q||!running)return;q.t++;
+  q.raw.push(db);if(q.raw.length>3)q.raw.shift();const x=q.raw.reduce((a,b)=>a+b,0)/q.raw.length;
+  q.ring.push(x);if(q.ring.length>1500)q.ring.shift();
+  if(q.t%50===0&&q.ring.length>100){const so=q.ring.slice().sort((a,b)=>a-b),fl=so[Math.floor(so.length*.1)],top=so[Math.floor(so.length*.99)];q.thr=Math.max(top-25,fl+8)}
+  const prev=q.x1;
+  if(q.x2<prev&&prev>=x&&prev>q.thr){
+    if(q.lastV==null||(q.t-q.lastT>=8&&q.minSince<=Math.min(prev,q.lastV)-1.5)){add(1/spw);q.lastT=q.t;q.lastV=prev;q.minSince=prev}
+    else if(prev>q.lastV){q.lastV=prev;q.minSince=prev}
+  }
+  if(q.lastV!=null)q.minSince=Math.min(q.minSince,x);
+  q.x2=q.x1;q.x1=x;
+}
+function stopAudio(){try{if(mr&&mr.state!=='inactive')mr.stop()}catch(e){}try{ac&&ac.close()}catch(e){}ac=null;Q=null;if(stream)stream.getTracks().forEach(t=>t.stop());stream=null}
 function showTakes(){$('takesW').hidden=!takes.length;const w=$('takes');w.textContent='';
   takes.forEach((t,i)=>{const d=document.createElement('div');d.className='take';const l=document.createElement('b');l.textContent=`Take ${i+1} (from ${mmss(t.at)})`;
     const au=document.createElement('audio');au.controls=true;au.src=t.url;const a=document.createElement('a');a.href=t.url;a.download=`pace-${stamp(new Date(sid||Date.now()))}-take${i+1}.${t.ext}`;a.textContent='Download';d.append(l,au,a);w.appendChild(d)})}
@@ -400,13 +436,18 @@ function begin(){running=true;last=performance.now();listenStart=last;if(!sid)si
   try{navigator.wakeLock?.request('screen').then(w=>wake=w).catch(()=>{})}catch(e){}}
 function end(){running=false;last=performance.now();$('go').textContent='Start';$('go').classList.remove('on');partialMax=0;try{wake?.release()}catch(e){}wake=null}
 function stopAll(text){want=false;if(demoT){clearTimeout(demoT);demoT=null}try{rec&&rec.stop()}catch(e){}stopAudio();if(running)end();saveSession();if(text)msg(text)}
+const micErr=e=>msg(e&&e.name==='NotAllowedError'?'Microphone blocked. Allow it in your browser’s site settings, then press Start.':'Couldn’t open the microphone.');
 $('go').addEventListener('click',async()=>{
   if(running){stopAll('Stopped and saved to History. Press Start to continue this session, or New session.');return}
-  if(!SR){msg('This browser has no built-in speech recognition. Open the page in Google Chrome (desktop or Android) or Microsoft Edge.');return}
   $('go').disabled=true;
-  if($('recA').checked&&!(await startAudio())){$('go').disabled=false;return}
-  if(!rec)makeRec();want=true;try{rec.start()}catch(e){}
-  begin();$('go').disabled=false;msg('Listening. Speak normally; the number settles after a few seconds.');
+  try{
+    if(engine==='quiet'){const st=await getStream();if($('recA').checked)startRecorder(st);begin();await startQuiet(st);msg('Listening (Quiet mode). Speak normally; the number settles after a few seconds.')}
+    else{
+      if(!SR){msg('This browser has no built-in speech recognition. Switch Mode to Quiet, or use Google Chrome or Edge.');return}
+      if($('recA').checked)startRecorder(await getStream());
+      if(!rec)makeRec();want=true;try{rec.start()}catch(e){}
+      begin();msg('Listening. Speak normally; the number settles after a few seconds.')}
+  }catch(e){stopAll();micErr(e)}finally{$('go').disabled=false}
 });
 function clearSession(){takes.forEach(t=>URL.revokeObjectURL(t.url));events=[];total=0;partialMax=0;activeMs=0;inZoneMs=0;listenStart=0;hist=[];segs=[];partial='';takes=[];sid=null;shown=-1;showTakes();restartScript();draw();paint()}
 $('reset').addEventListener('click',()=>{const had=total>0;stopAll();clearSession();msg(had?'Previous session saved to History. Ready for a new one.':'Ready.')});
@@ -456,7 +497,7 @@ function prompterTick(v){
 function applyFs(){$('pbox').style.setProperty('--ps',fs+'px');ls('pace-fs',fs)}
 $('fsUp').addEventListener('click',()=>{fs=Math.min(64,fs+4);applyFs()});$('fsDn').addEventListener('click',()=>{fs=Math.max(20,fs-4);applyFs()});
 function setFollow(f){follower=f;$('fVoice').setAttribute('aria-pressed',f==='voice');$('fAuto').setAttribute('aria-pressed',f==='auto');$('fVoice').style.background=f==='voice'?'#fff':'transparent';$('fAuto').style.background=f==='auto'?'#fff':'transparent'}
-$('fVoice').addEventListener('click',()=>setFollow('voice'));$('fAuto').addEventListener('click',()=>setFollow('auto'));setFollow('voice');
+$('fVoice').addEventListener('click',()=>{if(engine==='quiet'){msg('Following your voice needs Words mode. Quiet mode scrolls at the plan pace.');return}setFollow('voice')});$('fAuto').addEventListener('click',()=>setFollow('auto'));setFollow(engine==='quiet'?'auto':'voice');
 $('ptext').addEventListener('click',e=>{const s=e.target.closest('span[data-i]');if(!s)return;const i=+s.dataset.i;posLog=[];pos=tpos=i;if(guideBase!=null)guideBase=activeMs-i/planWpm()*60000;lastShown=-1;document.querySelectorAll('#ptext span').forEach((x,k)=>{x.classList.toggle('d',k<i);x.classList.toggle('c',k===i)});lastShown=i});
 $('pRestart').addEventListener('click',restartScript);
 $('pEdit').addEventListener('click',()=>{$('sText').value=script?script.text:'';$('pSetup').hidden=false;$('pRun').hidden=true});
@@ -594,7 +635,7 @@ window.addEventListener('hashchange',route);
 /* ---------- start ---------- */
 dial();route();renderHistory();
 {const sc=ls('pace-script');if(sc&&sc.text)setScript(sc)}
-msg(SR?'Ready. Press Start and allow the microphone.':'This browser has no built-in speech recognition. Use Google Chrome (desktop or Android) or Edge. Demo works anywhere.');
+msg(engine==='quiet'?'Ready (Quiet mode). Press Start and allow the microphone.':SR?'Ready. Press Start and allow the microphone.':'This browser has no built-in speech recognition. Switch Mode to Quiet, or use Google Chrome or Edge.');
 let ip=null;window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();ip=e;$('inst').hidden=false});
 $('inst').addEventListener('click',()=>{if(ip){ip.prompt();ip.userChoice.finally(()=>{ip=null;$('inst').hidden=true})}});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){saveSession()}else if(running&&want){try{rec.start()}catch(e){}if(!wake)try{navigator.wakeLock?.request('screen').then(w=>wake=w).catch(()=>{})}catch(e){}}});

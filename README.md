@@ -22,6 +22,11 @@ Paste or upload a transcript with timestamps (Samsung Voice Recorder with timest
 
 Live mode uses the browser's speech recognition (Google's in Chrome) and counts recognised words over the last 15 seconds, pauses included. Words the recogniser misses aren't counted, so very fast speech can read low. In the teleprompter, pace comes from your position in the script instead, which doesn't depend on every word being recognised.
 
+## Modes
+
+- **Words + live transcript:** the browser's speech recognition (Google's in Chrome). Exact words and a transcript, but it needs internet, and Android plays a beep whenever listening (re)starts. Very fast speech can read low because missed words aren't counted.
+- **Quiet:** measures pace on the device from the sound of your voice. It counts syllables in the loudness envelope (after de Jong & Wempe, 2009) and divides by syllables per word (1.4 by default, adjustable). No beeps, no internet, no transcript, and it records audio without conflicts on Android. In tests with synthetic speech at 147, 182 and 218 WPM it read 159, 184 and 207, so within about ±8%.
+
 ## Teleprompter and history
 
 - **Teleprompter:** paste a script or upload a `.txt`, `.md` or `.docx`, then set a finish time or a target WPM. While you read, the app follows your voice and highlights where you are in yellow. A coral underline shows where the plan says you should be. You also see your pace now, the pace you need to finish on time, and how many seconds ahead or behind you are. Tap any word to jump there, or switch to *Scroll at plan pace*.
