@@ -53,6 +53,8 @@ button:disabled{opacity:.5;cursor:default}
 .unit{font:600 15px Inter;color:var(--onm)}
 .verdict{display:inline-block;margin-top:8px;padding:4px 14px;border-radius:99px;font:600 15px Inter;background:rgba(255,255,255,.14)}
 .stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.stats3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:18px}
+@media(max-width:600px){.stats3{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .stat{background:rgba(255,255,255,.09);border-radius:14px;padding:12px 16px}
 .stat b{display:block;font:700 30px/1.1 Archivo,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
 .stat span{color:var(--onm);font-size:14px}
@@ -104,13 +106,28 @@ textarea{width:100%;min-height:260px;font:16px/1.55 Inter;border-radius:14px;bor
 .hi .ctl{margin:0;justify-content:flex-end}
 .hi .ctl button,.hi .ctl a{min-height:44px;padding:0 14px;font-size:15px}
 .hx{grid-column:1/-1;max-height:280px;font-size:15px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--mute);font-size:14px}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pill{display:inline-block;min-width:48px;text-align:center;padding:1px 8px;border-radius:99px;font-weight:600;background:var(--card)}
+.pill.slow{background:#d8efff;color:#0b4a78}.pill.fast{background:#ffe0d8;color:#8a2410}.pill.good{background:#e3e8ff;color:#1f3fd1}
+.bars{display:grid;gap:6px;margin-top:6px}
+.bar{display:grid;grid-template-columns:52px minmax(0,1fr) 64px;gap:10px;align-items:center;font-size:14px;font-variant-numeric:tabular-nums}
+.bar div{height:18px;border-radius:5px;background:var(--line);position:relative;overflow:hidden}
+.bar i{position:absolute;inset:0 auto 0 0;border-radius:5px}
+.bar b{text-align:right}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:28px;margin-top:28px}
+select{font:16px Inter;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 10px}
+@media(max-width:760px){.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6em;margin-inline-start:-6.5em;color:var(--mute)}.stack td:empty{display:none}}
 @media(max-width:760px){.grid,.setup{grid-template-columns:minmax(0,1fr)}.pstats{grid-template-columns:repeat(2,minmax(0,1fr))}.hi{grid-template-columns:minmax(0,1fr)}.hi .ctl{justify-content:flex-start}#pbox{height:56vh}}
 @media(prefers-reduced-motion:reduce){#needle{transition:none!important}#pbox{scroll-behavior:auto}}
 </style></head><body>
 <section class="band hero"><div class="wrap">
   <div class="top">
     <h1>Speaking pace meter</h1>
-    <nav class="tabs" aria-label="Views"><a href="#meter" data-v="meter">Meter</a><a href="#prompter" data-v="prompter">Teleprompter</a><a href="#history" data-v="history">History</a></nav>
+    <nav class="tabs" aria-label="Views"><a href="#meter" data-v="meter">Meter</a><a href="#prompter" data-v="prompter">Teleprompter</a><a href="#analyse" data-v="analyse">Analyse</a><a href="#history" data-v="history">History</a></nav>
   </div>
   <div class="ctl">
     <button id="go">Start</button>
@@ -133,6 +150,8 @@ textarea{width:100%;min-height:260px;font:16px/1.55 Inter;border-radius:14px;bor
           <div class="stat"><b id="time">0:00</b><span>Speaking time</span></div>
           <div class="stat"><b id="words">0</b><span>Words</span></div>
           <div class="stat"><b id="inz">–</b><span>Time in target</span></div>
+          <div class="stat"><b id="fastS">–</b><span>Fastest 15 s</span></div>
+          <div class="stat"><b id="slowS">–</b><span>Slowest 15 s</span></div>
         </div>
         <div class="ctl tgt"><label for="lo">Target</label><input id="lo" type="number" inputmode="numeric" min="60" max="240"><span>to</span><input id="hi" type="number" inputmode="numeric" min="60" max="240"><span>WPM</span></div>
       </div>
@@ -141,7 +160,7 @@ textarea{width:100%;min-height:260px;font:16px/1.55 Inter;border-radius:14px;bor
 
   <div class="view" id="v-prompter" hidden>
     <div class="pstats">
-      <div class="stat"><b id="pNow">–</b><span>Your pace now</span></div>
+      <div class="stat"><b id="pNow">–</b><span id="pNowL">Your pace now</span></div>
       <div class="stat"><b id="pNeed">–</b><span id="pNeedL">Pace needed</span></div>
       <div class="stat"><b id="pDiff">–</b><span>Against plan</span></div>
       <div class="stat"><b id="pProg">0%</b><span id="pProgL">Through script</span></div>
@@ -149,6 +168,20 @@ textarea{width:100%;min-height:260px;font:16px/1.55 Inter;border-radius:14px;bor
     <div class="pbar" aria-hidden="true"><i id="pBarI"></i><u id="pBarU"></u></div>
   </div>
 
+  <div class="view" id="v-analyse" hidden>
+    <div class="stats3">
+      <div class="stat"><b id="aAvg">–</b><span>Average WPM</span></div>
+      <div class="stat"><b id="aDur">–</b><span>Length analysed</span></div>
+      <div class="stat"><b id="aWords">–</b><span>Words</span></div>
+      <div class="stat"><b id="aInz">–</b><span>Time in target</span></div>
+      <div class="stat"><b id="aFast">–</b><span>Fastest 15 s</span></div>
+      <div class="stat"><b id="aSlow">–</b><span>Slowest 15 s</span></div>
+    </div>
+    <div class="live">
+      <div class="lhead"><h2>Pace through the recording</h2><div class="legend"><span><i style="background:#7cc8ff"></i>Too slow</span><span><i style="background:#fff;opacity:.35"></i>Target zone</span><span><i style="background:#ff6b4a"></i>Too fast</span></div></div>
+      <div class="fig"><svg id="ach" aria-label="Pace through the recording"></svg><div class="empty" id="achE">Paste a timestamped transcript below and press Analyse.</div></div>
+    </div>
+  </div>
   <div class="live" id="graphW">
     <div class="lhead">
       <h2>Pace over time</h2>
@@ -197,6 +230,34 @@ textarea{width:100%;min-height:260px;font:16px/1.55 Inter;border-radius:14px;bor
   <div id="tx"></div>
   <div id="takesW" hidden><h2 style="margin-top:26px">Audio from this session</h2><div id="takes"></div></div>
   <p class="note">Sessions save to History on this device when you stop. Nothing is uploaded by this app; speech-to-text uses your browser’s built-in service, which needs internet. Conversational speech is usually 130–160 WPM; talks often aim for 120–150.</p>
+</div></section>
+
+<section class="band view" id="v-analyse2" hidden><div class="wrap">
+  <h2>Analyse a recorded transcript</h2>
+  <div class="setup">
+    <div>
+      <textarea id="aText" placeholder="Paste a transcript with timestamps, for example:&#10;&#10;Speaker 1 00:00&#10;Good morning everyone, thanks for coming.&#10;&#10;Speaker 1 00:14&#10;Today I want to talk about…"></textarea>
+      <div class="opts">
+        <label class="btn plain" for="aFile">Upload .txt, .srt, .vtt or .docx</label><input id="aFile" type="file" accept=".txt,.srt,.vtt,.docx,text/plain" hidden>
+        <button id="aGo" class="plain" style="background:var(--field);color:#fff;border:0">Analyse</button>
+        <button id="aSave" class="plain" hidden>Save to History</button>
+        <button id="aSample" class="plain">Try a sample</button>
+      </div>
+      <p class="note" id="aNote">Works with Samsung Voice Recorder transcripts (turn timestamps on before sharing or copying), and with .srt/.vtt subtitle files.</p>
+    </div>
+    <div>
+      <div class="field"><label for="aLen">Recording length</label><input id="aLen" placeholder="mm:ss" inputmode="numeric" style="width:96px"><span>optional</span></div>
+      <p class="note">Sets when the last section ends. Without it, the last section is estimated from your average pace.</p>
+      <div class="field" id="aSpW" hidden><label for="aSp">Speaker</label><select id="aSp"></select></div>
+      <p class="note">Each section’s pace is its words divided by the time until the next timestamp, so pauses count, the same as in the live meter.</p>
+    </div>
+  </div>
+  <div id="aRes" hidden>
+    <div class="two">
+      <div><h2>By minute</h2><div class="bars" id="aBars"></div></div>
+      <div><h2>Sections</h2><div class="scroll" style="max-height:520px;overflow-y:auto"><table class="stack" id="aTab"><thead><tr><th>Time</th><th>Speaker</th><th class="n">Words</th><th class="n">WPM</th><th>Text</th></tr></thead><tbody></tbody></table></div></div>
+    </div>
+  </div>
 </div></section>
 
 <section class="band view" id="v-history" hidden><div class="wrap">
@@ -252,6 +313,7 @@ function paint(){
   setNeedle(v);
   $('avg').textContent=activeMs>4000?Math.round(total/activeMs*60000):'–';$('time').textContent=mmss(activeMs);$('words').textContent=total;
   $('inz').textContent=activeMs>4000?Math.round(inZoneMs/activeMs*100)+'%':'–';
+  const hs=hist.filter(h=>h.s>=15);$('fastS').textContent=hs.length?Math.max(...hs.map(h=>h.v)):'–';$('slowS').textContent=hs.length?Math.min(...hs.map(h=>h.v)):'–';
   renderTx();prompterTick(v);
 }
 let shown=-1,shownP=null;
@@ -273,9 +335,10 @@ setInterval(tick,250);
 
 /* ---------- graph ---------- */
 const ch=$('ch');
-function draw(){
+function draw(){drawInto(ch,hist,mode,$('chE'))}
+function drawInto(ch,hist,mode,emptyEl){
   const W=ch.clientWidth,H=ch.clientHeight,p={l:40,r:16,t:14,b:W>520?28:12};
-  $('chE').style.display=hist.length>1?'none':'grid';
+  emptyEl.style.display=hist.length>1?'none':'grid';
   if(hist.length<2||!W){ch.innerHTML='';return}
   const lastS=hist[hist.length-1].s,x1=Math.max(lastS,mode==='win'?120:30),x0=mode==='win'?x1-120:0,pts=hist.filter(h=>h.s>=x0-1);
   const top=Math.max(MAX,...pts.map(h=>h.v)),X=s=>p.l+(W-p.l-p.r)*(s-x0)/(x1-x0),Y=v=>p.t+(H-p.t-p.b)*(1-v/top);
@@ -283,11 +346,12 @@ function draw(){
   for(const v of[60,120,180,240])if(v<=top)g+=`<line x1="${p.l}" x2="${W-p.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="#fff" stroke-opacity=".12"/><text x="${p.l-8}" y="${Y(v)+4}" font-size="12" text-anchor="end" fill="#c9d3ff">${v}</text>`;
   const span=x1-x0,step=span>600?120:span>180?60:30;
   if(W>520)for(let s=Math.ceil(x0/step)*step;s<=x1;s+=step)g+=`<text x="${X(s)}" y="${H-8}" font-size="12" text-anchor="middle" fill="#c9d3ff">${mmss(s*1000)}</text>`;
-  g+=`<clipPath id="cp"><rect x="${p.l}" y="0" width="${W-p.l-p.r}" height="${H}"/></clipPath><g clip-path="url(#cp)">`;
+  g+=`<clipPath id="cp-${ch.id}"><rect x="${p.l}" y="0" width="${W-p.l-p.r}" height="${H}"/></clipPath><g clip-path="url(#cp-${ch.id})">`;
   for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i];if(b.s-a.s>5)continue;const z=zone((a.v+b.v)/2);g+=`<line x1="${X(a.s)}" y1="${Y(a.v)}" x2="${X(b.s)}" y2="${Y(b.v)}" stroke="${z==='slow'?'#7cc8ff':z==='fast'?'#ff6b4a':'#fff'}" stroke-width="3.5" stroke-linecap="round"/>`}
   const e=pts[pts.length-1];g+=`</g><circle cx="${X(e.s)}" cy="${Y(e.v)}" r="6" fill="#ffd24a" stroke="#1f3fd1" stroke-width="2"/>`;ch.innerHTML=g;
 }
 const ro=new ResizeObserver(draw);ro.observe(ch);
+const ro2=new ResizeObserver(()=>drawInto($('ach'),A?A.hist:[],'all',$('achE')));ro2.observe($('ach'));
 function setMode(m){mode=m;$('m2').setAttribute('aria-pressed',m==='win');$('mall').setAttribute('aria-pressed',m==='all');draw()}
 $('m2').addEventListener('click',()=>setMode('win'));$('mall').addEventListener('click',()=>setMode('all'));
 
@@ -318,7 +382,7 @@ function makeRec(){
     if(c==='not-allowed'||c==='service-not-allowed'){want=false;msg('Microphone blocked. Allow it in your browser’s site settings (the icon left of the address), then press Start.')}
     else if(c==='audio-capture'){want=false;msg(ANDROID&&mr?'Your phone can’t share the mic between recording and live tracking. Untick “Record audio” and Start again.':'No microphone found, or another app is using it.')}
     else if(c==='network')msg('The speech service can’t be reached. Check your internet connection.')};
-  rec.onend=()=>{partial='';partialMax=0;if(want){try{rec.start()}catch(x){setTimeout(()=>{if(want)try{rec.start()}catch(y){}},400)}}else if(running)stopAll('Stopped.')};
+  rec.onend=()=>{if(partial)onFinal(' '+partial);partial='';partialMax=0;if(want){try{rec.start()}catch(x){setTimeout(()=>{if(want)try{rec.start()}catch(y){}},400)}}else if(running)stopAll('Stopped.')};
 }
 async function startAudio(){
   try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});chunks=[];mr=new MediaRecorder(stream);const t0=activeMs,m=mr;
@@ -350,7 +414,7 @@ function setT(){const a=+$('lo').value,b=+$('hi').value;if(a>=MIN&&b<=MAX&&a<b){
 $('lo').addEventListener('change',setT);$('hi').addEventListener('change',setT);
 
 /* ---------- teleprompter ---------- */
-let script=null,Wn=[],pos=0,tpos=0,guideBase=null,follower='voice',fs=ls('pace-fs')||34,lastShown=-1,lastGuide=-1,lastScroll=0;
+let posLog=[],script=null,Wn=[],pos=0,tpos=0,guideBase=null,follower='voice',fs=ls('pace-fs')||34,lastShown=-1,lastGuide=-1,lastScroll=0;
 const norm=w=>w.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]/gu,'');
 const planWpm=()=>script?(script.mins>0?Math.round(Wn.length/script.mins):script.wpm):null;
 function setScript(sc,keep){
@@ -359,7 +423,7 @@ function setScript(sc,keep){
   for(const p of paras){h+='<p>'+p.split(/\s+/).map(w=>{Wn.push(norm(w));return`<span data-i="${i++}">${esc(w)}</span>`}).join(' ')+'</p>'}
   $('ptext').innerHTML=h;if(!keep)restartScript();applyFs();
 }
-function restartScript(){pos=0;tpos=0;guideBase=running&&script?activeMs:null;lastShown=-1;lastGuide=-1;document.querySelectorAll('#ptext span').forEach(s=>s.className='');$('pbox').scrollTop=0}
+function restartScript(){posLog=[];pos=0;tpos=0;guideBase=running&&script?activeMs:null;lastShown=-1;lastGuide=-1;document.querySelectorAll('#ptext span').forEach(s=>s.className='');$('pbox').scrollTop=0}
 function match(p,w){if(!w)return p;const lim=w.length<=3?3:14;for(let k=p;k<Math.min(Wn.length,p+lim);k++)if(Wn[k]===w)return k+1;return p}
 function follow(text,final){if(!script)return;let p=pos;for(const w of text.trim().split(/\s+/))p=match(p,norm(w));if(final){pos=p;tpos=p}else tpos=p}
 function guideIdx(){if(!script||guideBase==null)return null;return Math.min(Wn.length,Math.floor((activeMs-guideBase)/60000*planWpm()))}
@@ -376,6 +440,9 @@ function prompterTick(v){
   if(view!=='prompter')return;
   if(!script){['pNow','pNeed','pDiff'].forEach(id=>$(id).textContent='–');$('pProg').textContent='0%';return}
   const cur=Math.max(pos,tpos),gi=guideIdx(),plan=planWpm(),left=Wn.length-cur;
+  if(running){posLog.push({t:activeMs,p:cur});while(posLog.length>2&&posLog[1].t<activeMs-WIN)posLog.shift()}
+  const pl=posLog[0],sp=pl&&activeMs-pl.t>=5000&&follower==='voice'?Math.round((cur-pl.p)/(activeMs-pl.t)*60000):null;
+  if(sp!=null&&sp>=0){v=sp;$('pNowL').textContent='Your pace now (script words)'}else $('pNowL').textContent='Your pace now';
   $('pNow').textContent=v==null?'–':v;
   let need=plan,needL='Plan pace';
   if(script.mins>0&&guideBase!=null){const remMs=script.mins*60000-(activeMs-guideBase);needL='Pace needed now';need=remMs>5000?Math.round(left/remMs*60000):null}
@@ -390,7 +457,7 @@ function applyFs(){$('pbox').style.setProperty('--ps',fs+'px');ls('pace-fs',fs)}
 $('fsUp').addEventListener('click',()=>{fs=Math.min(64,fs+4);applyFs()});$('fsDn').addEventListener('click',()=>{fs=Math.max(20,fs-4);applyFs()});
 function setFollow(f){follower=f;$('fVoice').setAttribute('aria-pressed',f==='voice');$('fAuto').setAttribute('aria-pressed',f==='auto');$('fVoice').style.background=f==='voice'?'#fff':'transparent';$('fAuto').style.background=f==='auto'?'#fff':'transparent'}
 $('fVoice').addEventListener('click',()=>setFollow('voice'));$('fAuto').addEventListener('click',()=>setFollow('auto'));setFollow('voice');
-$('ptext').addEventListener('click',e=>{const s=e.target.closest('span[data-i]');if(!s)return;const i=+s.dataset.i;pos=tpos=i;if(guideBase!=null)guideBase=activeMs-i/planWpm()*60000;lastShown=-1;document.querySelectorAll('#ptext span').forEach((x,k)=>{x.classList.toggle('d',k<i);x.classList.toggle('c',k===i)});lastShown=i});
+$('ptext').addEventListener('click',e=>{const s=e.target.closest('span[data-i]');if(!s)return;const i=+s.dataset.i;posLog=[];pos=tpos=i;if(guideBase!=null)guideBase=activeMs-i/planWpm()*60000;lastShown=-1;document.querySelectorAll('#ptext span').forEach((x,k)=>{x.classList.toggle('d',k<i);x.classList.toggle('c',k===i)});lastShown=i});
 $('pRestart').addEventListener('click',restartScript);
 $('pEdit').addEventListener('click',()=>{$('sText').value=script?script.text:'';$('pSetup').hidden=false;$('pRun').hidden=true});
 $('sWpm').value=Math.round((lo+hi)/2);
@@ -432,10 +499,94 @@ $('demo').addEventListener('click',()=>{
     onFinal(' '+words[i++]);const f=i/words.length,rate=f<.35?140:f<.65?190:110;demoT=setTimeout(step,60000/rate*(0.7+Math.random()*0.6))};step();
 });
 
+/* ---------- analyse imported transcript ---------- */
+let A=null,AP=null;
+const TSR=/((?:\d{1,2}:)?\d{1,2}:\d{2}(?:[.,]\d{1,3})?)/;
+function tsec(x){const m=String(x).match(/(?:(\d{1,2}):)?(\d{1,2}):(\d{2})(?:[.,](\d{1,3}))?/);if(!m)return null;return(+(m[1]||0))*3600+(+m[2])*60+(+m[3])+(m[4]?+('0.'+m[4]):0)}
+const labelOk=l=>!l||/^(speaker|person|participant|spk|s)\s*\d+$/i.test(l)||(l.length<=30&&!/[.?!,]/.test(l)&&l.split(/\s+/).length<=3&&l.split(/\s+/).every(w=>/^[A-Z0-9]/.test(w)));
+function parseTranscript(raw){
+  const t=raw.replace(/\r/g,'').replace(/ /g,' '),out=[];
+  if(/-->/.test(t)){
+    for(const block of t.split(/\n\s*\n/)){const L=block.split('\n'),i=L.findIndex(l=>l.includes('-->'));if(i<0)continue;const[a,b]=L[i].split('-->');
+      let text=L.slice(i+1).join(' '),sp='';const v=text.match(/<v\s+([^>]+)>/);if(v)sp=v[1].trim();text=text.replace(/<[^>]+>/g,'').trim();
+      const m=!sp&&text.match(/^([A-Za-z][\w .'-]{0,25}):\s+(.+)$/);if(m){sp=m[1];text=m[2]}
+      if(tsec(a)!=null&&text)out.push({s:tsec(a),e:tsec(b),sp,text})}
+    return out}
+  let cur=null;
+  for(let line of t.split('\n')){
+    const l=line.trim();if(!l)continue;
+    const m=l.match(/^[\[(]?\s*(.{0,40}?)\s*[\[(]?\s*((?:\d{1,2}:)?\d{1,2}:\d{2}(?:[.,]\d{1,3})?)\s*[\])]?\s*(?:[-–—:|]\s*)?(.*)$/);
+    let label=m?m[1].replace(/[:\-–—|]+$/,'').trim():null;
+    if(m&&labelOk(label)){
+      let rest=m[3].trim(),sp=label;const k=!sp&&rest.match(/^([A-Za-z][\w .'-]{0,25}):\s*(.*)$/);if(k&&labelOk(k[1])){sp=k[1];rest=k[2]}
+      cur={s:tsec(m[2]),e:null,sp,text:rest};out.push(cur);continue}
+    if(!cur)continue;
+    const sp=l.match(/^((?:speaker|person|participant)\s*\d+|[A-Z][a-z]+(?: [A-Z][a-z]+)?):?$/i);
+    if(sp&&!cur.text){cur.sp=sp[1];continue}
+    cur.text+=(cur.text?' ':'')+l;
+  }
+  return out.filter(x=>x.s!=null);
+}
+function analyse(list,lenSec,who){
+  const segs=[];for(const x of list){const p=segs[segs.length-1];if(p&&x.s<=p.s&&!x.e){p.text+=' '+x.text;continue}segs.push({...x,w:count(x.text)})}
+  segs.forEach((x,i)=>{if(x.e==null||x.e<=x.s){const n=segs.slice(i+1).find(y=>y.s>x.s);x.e=n?n.s:(lenSec&&lenSec>x.s?lenSec:null)}});
+  const rates=segs.filter(x=>x.e&&x.e-x.s>=3&&x.w).map(x=>x.w/(x.e-x.s)*60).sort((a,b)=>a-b),med=rates.length?rates[rates.length>>1]:150;
+  let est=false;segs.forEach(x=>{if(x.e==null){x.e=x.s+Math.max(2,x.w/med*60);est=true}x.wpm=x.e>x.s?Math.round(x.w/(x.e-x.s)*60):null});
+  const sel=segs.filter(x=>!who||x.sp===who),dur=sel.reduce((a,x)=>a+(x.e-x.s),0),words=sel.reduce((a,x)=>a+x.w,0);
+  const N=Math.max(1,Math.ceil(dur)),per=new Array(N).fill(0);let c=0;
+  for(const x of sel){const d=x.e-x.s;if(d<=0)continue;const wps=x.w/d,a=c,b=c+d;for(let k=Math.floor(a);k<Math.ceil(b)&&k<N;k++)per[k]+=wps*(Math.min(b,k+1)-Math.max(a,k));c=b}
+  const hist=[],W=Math.min(15,N);let acc=0;
+  for(let k=0;k<N;k++){acc+=per[k];if(k>=W)acc-=per[k-W];if(k>=W-1)hist.push({s:k,v:Math.round(acc/W*60)})}
+  const mins=[];for(let m=0;m*60<N;m++){const sl=per.slice(m*60,m*60+60);mins.push({m,v:Math.round(sl.reduce((a,b)=>a+b,0)/sl.length*60),part:sl.length<60})}
+  const inz=hist.length?Math.round(hist.filter(h=>h.v>=lo&&h.v<=hi).length/hist.length*100):null;
+  return{segs,sel,dur,words,avg:dur?Math.round(words/dur*60):null,hist,mins,inz,est,speakers:[...new Set(segs.map(x=>x.sp).filter(Boolean))]};
+}
+function runAnalyse(){
+  const raw=$('aText').value;AP=parseTranscript(raw);
+  if(!AP.length){A=null;showA();$('aNote').textContent='No timestamps found. In Samsung Voice Recorder, open the transcript, turn on timestamps, then share or copy it. Times like 00:15 or 1:02:30 at the start of a line are recognised.';return}
+  const sps=[...new Set(AP.map(x=>x.sp).filter(Boolean))],keep=$('aSp').value;
+  $('aSpW').hidden=sps.length<2;$('aSp').innerHTML='<option value="">Everyone</option>'+sps.map(x=>`<option>${esc(x)}</option>`).join('');if(sps.includes(keep))$('aSp').value=keep;
+  A=analyse(AP,tsec($('aLen').value),$('aSp').value||null);showA();
+  $('aNote').textContent=`Found ${A.segs.length} timestamped sections${sps.length?` from ${sps.length} speaker${sps.length>1?'s':''}`:''}, ${mmss(A.dur*1000)} analysed.${A.est?' The last section’s length was estimated; enter the recording length for an exact figure.':''}`;
+}
+function showA(){
+  $('aRes').hidden=!A;$('aSave').hidden=!A;
+  const f=(id,v)=>$(id).textContent=v==null?'–':v;
+  f('aAvg',A&&A.avg);f('aDur',A&&mmss(A.dur*1000));f('aWords',A&&A.words);f('aInz',A&&A.inz!=null?A.inz+'%':null);
+  f('aFast',A&&A.hist.length?Math.max(...A.hist.map(h=>h.v)):null);f('aSlow',A&&A.hist.length?Math.min(...A.hist.map(h=>h.v)):null);
+  drawInto($('ach'),A?A.hist:[],'all',$('achE'));if(!A)return;
+  const top=Math.max(200,...A.mins.map(x=>x.v));
+  $('aBars').innerHTML=A.mins.map(x=>{const z=zone(x.v);return`<div class="bar"><span>${x.m}:00</span><div><i style="width:${x.v/top*100}%;background:${z==='slow'?'#7cc8ff':z==='fast'?'#ff6b4a':'#1f3fd1'}"></i></div><b>${x.v}${x.part?'*':''}</b></div>`}).join('')+(A.mins.some(x=>x.part)?'<p class="note">* part minute</p>':'');
+  $('aTab').tBodies[0].innerHTML=A.sel.map(x=>`<tr><td data-l="Time">${mmss(x.s*1000)}</td><td data-l="Speaker">${esc(x.sp||'')}</td><td class="n" data-l="Words">${x.w}</td><td class="n" data-l="WPM"><span class="pill ${zone(x.wpm)||''}">${x.wpm??'–'}</span></td><td data-l="Text">${esc(x.text.length>140?x.text.slice(0,140)+'…':x.text)}</td></tr>`).join('');
+}
+$('aGo').addEventListener('click',runAnalyse);$('aSp').addEventListener('change',runAnalyse);$('aLen').addEventListener('change',()=>{if(AP)runAnalyse()});
+$('aFile').addEventListener('change',async()=>{const f=$('aFile').files[0];if(!f)return;
+  try{let t;if(/\.docx$/i.test(f.name)){await loadMammoth();t=(await mammoth.extractRawText({arrayBuffer:await f.arrayBuffer()})).value}else t=await f.text();$('aText').value=t;$('aSp').innerHTML='';runAnalyse()}
+  catch(e){$('aNote').textContent='Couldn’t read that file. Try copying the text and pasting it.'}$('aFile').value=''});
+$('aSave').addEventListener('click',()=>{if(!A)return;const id=Date.now();
+  tx('readwrite',st=>st.put({id,dur:A.dur*1000,words:A.words,avg:A.avg,inz:A.inz,lo,hi,segs:A.sel.map(x=>({ms:x.s*1000,text:(x.sp?x.sp+': ':'')+x.text})),hist:A.hist,takes:[],script:'Imported transcript'})).then(()=>{$('aNote').textContent='Saved to History.';renderHistory()}).catch(()=>{$('aNote').textContent='Couldn’t save in this browser mode.'})});
+$('aSample').addEventListener('click',()=>{$('aText').value=`Speaker 1 00:00
+Good morning everyone and thank you for coming. I want to start with a quick story about the first big presentation I ever gave.
+
+Speaker 1 00:16
+I had twenty slides, nine minutes, and absolutely no idea how fast I was talking. By slide three people were already looking at their phones.
+
+Speaker 1 00:29
+So today I am going to share what I learned. First, slow down at the start. Second, pause after every key point so it lands. Third, practise with real feedback, not just in your head, because your sense of time disappears under pressure.
+
+Speaker 2 00:47
+Can I ask, how did you know you were going too fast?
+
+Speaker 1 00:51
+Honestly a colleague timed me. I was at nearly two hundred words a minute, which is far too quick for a room full of people who are hearing the ideas for the first time.
+
+Speaker 1 01:04
+Now I aim for around one hundred and forty, and I slow down even more for the numbers.`;$('aLen').value='1:15';$('aSp').innerHTML='';runAnalyse()});
+
 /* ---------- views ---------- */
-function route(){view=['meter','prompter','history'].includes(location.hash.slice(1))?location.hash.slice(1):'meter';
+function route(){view=['meter','prompter','analyse','history'].includes(location.hash.slice(1))?location.hash.slice(1):'meter';
   document.querySelectorAll('.tabs a').forEach(a=>a.dataset.v===view?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
-  $('v-meter').hidden=$('v-meter2').hidden=view!=='meter';$('v-prompter').hidden=$('v-prompter2').hidden=view!=='prompter';$('v-history').hidden=view!=='history';
+  $('v-meter').hidden=$('v-meter2').hidden=view!=='meter';$('v-prompter').hidden=$('v-prompter2').hidden=view!=='prompter';$('v-history').hidden=view!=='history';$('v-analyse').hidden=$('v-analyse2').hidden=view!=='analyse';
   $('graphW').hidden=view!=='meter';if(view==='history')renderHistory();draw();lastShown=-1;lastGuide=-1;
 }
 window.addEventListener('hashchange',route);
